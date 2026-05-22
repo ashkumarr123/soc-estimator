@@ -326,8 +326,7 @@ def plot_dashboard(df: pd.DataFrame, soc_basic: np.ndarray,
     ax4 = fig.add_subplot(gs[2, 1])    # Drift over time
     ax5 = fig.add_subplot(gs[2, 2])    # OCV-SOC curve
     ax6 = fig.add_subplot(gs[3, 0])    # Temperature profile
-    ax7 = fig.add_subplot(gs[3, 1])    # Error histogram
-    ax8 = fig.add_subplot(gs[3, 2])    # Metrics table
+    ax8 = fig.add_subplot(gs[3, 1:])   # Metrics table (spans 2 cells)
 
     # ── Plot 1: Current Profile ───────────────
     ax1.fill_between(t, df.current_true,
@@ -411,71 +410,72 @@ def plot_dashboard(df: pd.DataFrame, soc_basic: np.ndarray,
     ax6.set_title("Cell Temperature (Self-Heating)")
     ax6.grid(True)
 
-    # ── Plot 7: Error Histogram ───────────────
-    ax7.hist(err_basic, bins=40, color=C["red"],   alpha=0.6,
-             label="Basic CC", density=True)
-    ax7.hist(err_corr,  bins=40, color=C["green"], alpha=0.6,
-             label="Corrected", density=True)
-    ax7.axvline(0, color=C["white"], lw=1.0)
-    ax7.set_xlabel("SOC Error (%)")
-    ax7.set_ylabel("Density")
-    ax7.set_title("Error Distribution")
-    ax7.legend(fontsize=8)
-    ax7.grid(True)
-
-    # ── Plot 8: Metrics Table ─────────────────
+    # ── Plot 8: Accuracy Metrics Summary (expanded — spans 2 grid cells) ────
     ax8.axis("off")
-    rows = [
-        ["Metric",        "Basic CC",
-         f"{metrics_basic['MAE']:.3f}%",
-         f"{metrics_basic['RMSE']:.3f}%",
-         f"{metrics_basic['MaxE']:.2f}%",
-         f"{metrics_basic['MeanBias']:+.3f}%"],
-        ["",              "Corrected CC",
-         f"{metrics_corr['MAE']:.3f}%",
-         f"{metrics_corr['RMSE']:.3f}%",
-         f"{metrics_corr['MaxE']:.2f}%",
-         f"{metrics_corr['MeanBias']:+.3f}%"],
-    ]
 
-    col_labels = ["", "Method", "MAE", "RMSE", "Max Error", "Bias"]
+    def _imp(base, corr):
+        """% improvement: positive = corrected is better."""
+        if abs(base) < 1e-9:
+            return "—"
+        return f"↓ {(1 - abs(corr) / abs(base)) * 100:.0f}%"
+
     table_data = [
-        ["Basic CC",
-         f"{metrics_basic['MAE']:.2f}%",
-         f"{metrics_basic['RMSE']:.2f}%",
-         f"{metrics_basic['MaxE']:.2f}%",
-         f"{metrics_basic['MeanBias']:+.2f}%"],
-        ["Corrected",
-         f"{metrics_corr['MAE']:.2f}%",
-         f"{metrics_corr['RMSE']:.2f}%",
-         f"{metrics_corr['MaxE']:.2f}%",
-         f"{metrics_corr['MeanBias']:+.2f}%"],
+        ["MAE (Mean Abs Error)",
+         f"{metrics_basic['MAE']:.3f} %",
+         f"{metrics_corr['MAE']:.3f} %",
+         _imp(metrics_basic['MAE'], metrics_corr['MAE'])],
+        ["RMSE (Root Mean Sq)",
+         f"{metrics_basic['RMSE']:.3f} %",
+         f"{metrics_corr['RMSE']:.3f} %",
+         _imp(metrics_basic['RMSE'], metrics_corr['RMSE'])],
+        ["Max Error (peak)",
+         f"{metrics_basic['MaxE']:.2f} %",
+         f"{metrics_corr['MaxE']:.2f} %",
+         _imp(metrics_basic['MaxE'], metrics_corr['MaxE'])],
+        ["Mean Bias (signed)",
+         f"{metrics_basic['MeanBias']:+.3f} %",
+         f"{metrics_corr['MeanBias']:+.3f} %",
+         "—"],
     ]
-    col_hdr = ["Method", "MAE", "RMSE", "MaxErr", "Bias"]
+    col_hdr = ["Metric", "Basic CC  ⚠", "Corrected CC  ✓", "Improvement"]
 
     tbl = ax8.table(
         cellText=table_data,
         colLabels=col_hdr,
         cellLoc="center",
         loc="center",
+        colWidths=[0.34, 0.21, 0.24, 0.21],
     )
     tbl.auto_set_font_size(False)
-    tbl.set_fontsize(9)
-    tbl.scale(1.1, 2.2)
+    tbl.set_fontsize(10)
+    tbl.scale(1.0, 2.6)
+
+    COL_HEADER  = "#1f6feb"   # blue  — header row
+    COL_METRIC  = "#21262d"   # dark  — metric name column
+    COL_BASIC   = "#2d1b1b"   # red   — Basic CC column
+    COL_CORR    = "#1b2d1b"   # green — Corrected CC column
+    COL_IMP     = "#1b2533"   # teal  — Improvement column
 
     for (r, c), cell in tbl.get_celld().items():
-        cell.set_facecolor("#161b22")
         cell.set_edgecolor("#30363d")
-        cell.set_text_props(color="#c9d1d9")
-        if r == 0:
-            cell.set_facecolor("#1f6feb")
+        if r == 0:                          # Header row
+            cell.set_facecolor(COL_HEADER)
             cell.set_text_props(color="#ffffff", fontweight="bold")
-        if r == 1:
-            cell.set_facecolor("#2d1b1b")
-        if r == 2:
-            cell.set_facecolor("#1b2d1b")
+        elif c == 0:                        # Metric name column
+            cell.set_facecolor(COL_METRIC)
+            cell.set_text_props(color="#f0f6fc", fontweight="bold")
+        elif c == 1:                        # Basic CC column — reddish tint
+            cell.set_facecolor(COL_BASIC)
+            cell.set_text_props(color=C["red"])
+        elif c == 2:                        # Corrected CC column — green tint
+            cell.set_facecolor(COL_CORR)
+            cell.set_text_props(color=C["green"])
+        elif c == 3:                        # Improvement column — teal tint
+            cell.set_facecolor(COL_IMP)
+            cell.set_text_props(color=C["blue"])
 
-    ax8.set_title("Accuracy Metrics Summary", color="#f0f6fc", fontsize=9)
+    ax8.set_title("Accuracy Metrics Summary",
+                  color="#f0f6fc", fontsize=10, fontweight="bold", pad=8)
 
     plt.savefig("/home/claude/soc-estimator/outputs/soc_dashboard.png",
                 dpi=150, bbox_inches="tight", facecolor="#0e1117")
